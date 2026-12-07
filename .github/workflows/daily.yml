@@ -1,0 +1,65 @@
+name: Daily Business Short
+
+on:
+  workflow_dispatch:
+    inputs:
+      demo:
+        description: "true = sirf sample video (keys nahi chahiye)"
+        default: "false"
+      privacy:
+        description: "public / unlisted / private"
+        default: "public"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: business-short
+  cancel-in-progress: false
+
+jobs:
+  make-video:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: System packages
+        run: sudo apt-get update -y && sudo apt-get install -y --no-install-recommends ffmpeg fonts-dejavu-core poppler-utils
+
+      - name: Python packages
+        run: pip install -r requirements.txt
+
+      - name: Make and upload video
+        env:
+          DEMO: ${{ github.event.inputs.demo }}
+          PRIVACY: ${{ github.event.inputs.privacy || 'public' }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
+          YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+          YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
+        run: python main.py
+
+      - name: Save video (backup)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: video
+          path: |
+            out/video.mp4
+            out/script.json
+          retention-days: 3
+          if-no-files-found: ignore
+
+      - name: Save history
+        if: success()
+        run: |
+          git config user.name "bot"
+          git config user.email "bot@users.noreply.github.com"
+          git add history.json 2>/dev/null || true
+          git diff --cached --quiet || (git commit -m "log" && git push)
