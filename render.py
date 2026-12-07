@@ -386,7 +386,6 @@ def ic_warning(g, x, y, r, t=0.0):
     g.text((x, y + r * 0.2), "!", r * 1.0, INK, anchor="mm")
 
 
-
 def ic_bottle(g, x, y, r, t=0.0):
     g.rect([x - r * 0.12, y - r * 0.9, x + r * 0.12, y - r * 0.7], fill=(60, 120, 200))
     g.rrect([x - r * 0.32, y - r * 0.72, x + r * 0.32, y + r * 0.85], r * 0.14, fill=(190, 228, 250))
@@ -671,7 +670,6 @@ def chip_title(g, text, y=215, size=64, color=GOLD):
 
 def source_tag(g, text, y=1585):
     g.text((W / 2, y), text, 30, (205, 214, 230), anchor="ma")
-
 
 
 # ---------------------------------------------------------------- 2.5D street (parallax layers)
@@ -1177,17 +1175,17 @@ def sc_revenue(g, sc, t, ctx):
 
 def sc_rows(g, sc, t, ctx):
     """Generic list scene: intro, rows (icon, name, value, src), total."""
-    chip_title(g, sc["title"], 200, 62)
-    rows = sc["rows"]
+    chip_title(g, sc.get("title", ""), 200, 62)
+    rows = sc.get("rows") or []
     y0, rh = 340, 138
     seg_colors = [(248, 113, 113), (251, 146, 60), (250, 204, 21), (96, 165, 250), (192, 132, 252), (74, 222, 128)]
     revealed_total = 0.0
-    maxv = sum(r["value"] for r in rows) or 1
+    maxv = sum(r.get("value", 0) for r in rows) or 1
     bar_x0, bar_w, bar_y = 90, 900, 1230
     g.rrect([bar_x0, bar_y, bar_x0 + bar_w, bar_y + 44], 22, fill=(40, 52, 86))
     run = 0.0
     for i, r in enumerate(rows):
-        k = r["beat"]
+        k = r.get("beat", 0)
         tt = t - bstart(sc, k)
         if tt <= 0:
             continue
@@ -1196,25 +1194,30 @@ def sc_rows(g, sc, t, ctx):
         xoff = (1 - ease(tt / 0.35)) * -500
         g.rrect([60 + xoff, y, W - 60 + xoff, y + rh - 18], 30, fill=(255, 255, 255))
         drop = (1 - ease(tt / 0.45)) * -260
-        icon(g, r["icon"], 150 + xoff, y + (rh - 18) / 2 + drop * 0.3, 46, t)
-        g.text((250 + xoff, y + 24), r["name"], 50, INK, anchor="la")
-        g.text((250 + xoff, y + 82), r["src"], 28, (120, 130, 160), anchor="la")
+        icon(g, r.get("icon", "box"), 150 + xoff, y + (rh - 18) / 2 + drop * 0.3, 46, t)
+        src_txt = r.get("src", "")
+        if src_txt:
+            g.text((250 + xoff, y + 24), r.get("name", ""), 50, INK, anchor="la")
+            g.text((250 + xoff, y + 82), src_txt, 28, (120, 130, 160), anchor="la")
+        else:
+            g.text((250 + xoff, y + (rh - 18) / 2), r.get("name", ""), 50, INK, anchor="lm")
         if tt > bdur(sc, k) * 0.45:
             kk = back((tt - bdur(sc, k) * 0.45) / 0.35)
-            g.text((W - 100, y + (rh - 18) / 2), f"Rs {fmt_num(r['value'])}", 62 * max(0.2, kk), (200, 50, 60) if sc.get("neg", True) else (30, 140, 80), anchor="rm")
-            frac = r["value"] / maxv * kk
+            val = r.get("value", 0)
+            g.text((W - 100, y + (rh - 18) / 2), f"Rs {fmt_num(val)}", 62 * max(0.2, kk), (200, 50, 60) if sc.get("neg", True) else (30, 140, 80), anchor="rm")
+            frac = val / maxv * kk
             seg_w = bar_w * frac
             g.rrect([bar_x0 + run, bar_y, bar_x0 + run + seg_w, bar_y + 44], 18, fill=seg_colors[i % len(seg_colors)])
-            run += bar_w * (r["value"] / maxv)
-            revealed_total += r["value"]
+            run += bar_w * (val / maxv)
+            revealed_total += val
     tk = sc.get("total_beat")
     if tk is not None:
         tt = t - bstart(sc, tk)
         if tt > 0:
             k = back(tt / 0.45)
             g.rrect([100, 1300, W - 100, 1530], 40, fill=(255, 255, 255), outline=GOLD, width=8)
-            g.text((540, 1330), sc["total_label"], 44, (90, 100, 130), anchor="ma")
-            g.text((540, 1385), f"Rs {fmt_num(sc['total_value'])}", 112 * max(0.3, k), (200, 50, 60) if sc.get("neg", True) else (30, 140, 80), anchor="ma")
+            g.text((540, 1330), sc.get("total_label", ""), 44, (90, 100, 130), anchor="ma")
+            g.text((540, 1385), f"Rs {fmt_num(sc.get('total_value', 0))}", 112 * max(0.3, k), (200, 50, 60) if sc.get("neg", True) else (30, 140, 80), anchor="ma")
     if sc.get("source"):
         source_tag(g, sc["source"], 1560)
 
@@ -1254,7 +1257,7 @@ def sc_unit_profit(g, sc, t, ctx):
 
 def sc_counter(g, sc, t, ctx):
     """Daily scene: a wallet counter that goes up then down as fixed costs are taken out."""
-    chip_title(g, sc["title"], 200, 62)
+    chip_title(g, sc.get("title", ""), 200, 62)
     k = cur_beat(sc, t)
     b = sc["beats"][k]
     tt = t - b["start"]
@@ -1279,9 +1282,9 @@ def sc_counter(g, sc, t, ctx):
         ttk = t - bb["start"]
         xo = (1 - ease(ttk / 0.35)) * -500
         g.rrect([80 + xo, y, W - 80 + xo, y + 112], 28, fill=(255, 255, 255))
-        icon(g, r["icon"], 160 + xo, y + 56, 36, t)
-        g.text((230 + xo, y + 56), r["name"], 46, INK, anchor="lm")
-        g.text((W - 120 + xo, y + 56), f"- Rs {fmt_num(r['value'])}", 52, (200, 50, 60), anchor="rm")
+        icon(g, r.get("icon", "box"), 160 + xo, y + 56, 36, t)
+        g.text((230 + xo, y + 56), r.get("name", ""), 46, INK, anchor="lm")
+        g.text((W - 120 + xo, y + 56), f"- Rs {fmt_num(r.get('value', 0))}", 52, (200, 50, 60), anchor="rm")
         y += 128
     if k == 0 and tt > 0.2:
         for i in range(10):
@@ -1292,7 +1295,7 @@ def sc_counter(g, sc, t, ctx):
 
 def sc_month(g, sc, t, ctx):
     c = ctx["calc"]
-    chip_title(g, sc["title"], 200, 62)
+    chip_title(g, sc.get("title", ""), 200, 62)
     tt = t - bstart(sc, 0)
     dur = bdur(sc, 0)
     days = c["days"]
@@ -1322,7 +1325,7 @@ def sc_month(g, sc, t, ctx):
 
 def sc_payback(g, sc, t, ctx):
     c = ctx["calc"]
-    chip_title(g, sc["title"], 200, 62)
+    chip_title(g, sc.get("title", ""), 200, 62)
     tt = t - bstart(sc, 0)
     dur = bdur(sc, 0)
     prog = ease((tt - dur * 0.1) / (dur * 0.7))
