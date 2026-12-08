@@ -34,7 +34,9 @@ OUT = ROOT / "out"
 HIST = ROOT / "history.json"
 
 VOICE = os.environ.get("TTS_VOICE", "ur-PK-AsadNeural")
-RATE = os.environ.get("TTS_RATE", "+8%")
+RATE = os.environ.get("TTS_RATE", "+4%")
+PITCH = os.environ.get("TTS_PITCH", "-1Hz")
+MAX_VIDEO_SECONDS = 60
 GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-3.5-flash-lite")
 
 
@@ -458,11 +460,9 @@ def pick_business(hist):
     ] or BUSINESSES
 
     biz = random.choice(left)
-    mode = random.choice([
-        "daily_profit",
-        "daily_profit",
-        "startup_payback",
-    ])
+    # Keep the regular format focused enough for a sub-60-second Short.
+    # Startup payback is intentionally excluded from this short format.
+    mode = "daily_profit"
 
     return biz, mode
 
@@ -867,7 +867,7 @@ Sirf JSON do:
 Rules:
 - ur sirf Urdu script.
 - roman sirf Latin letters.
-- Har Urdu jumla 8-18 alfaz.
+- Har Urdu jumla 4-10 alfaz; narration 60 seconds se kam rakho.
 - Koi wada ya guaranteed profit nahi.
 - Koi mashwara nahi.
 """
@@ -940,7 +940,7 @@ def validate_story(s, mode):
         if bad:
             errs.append(f"beat {i+1}: invalid tokens {sorted(bad)}")
 
-        if len(ur) > 170 or len(ro) > 95:
+        if len(ur) > 105 or len(ro) > 65:
             errs.append(f"beat {i+1}: too long")
 
     blob = json.dumps(s, ensure_ascii=False).lower()
@@ -1042,22 +1042,13 @@ T_SETUP_LINE = "{name}: {x} روپے۔"
 T_SETUP_TOTAL = "کل ابتدائی خرچہ تقریباً {setup_total} روپے۔"
 T_PAYBACK = "تو یہ لاگت تقریباً {payback} مہینے میں واپس آ جاتی ہے۔"
 
-T_DISCLAIMER = "یہ صرف ایک اندازہ ہے۔ اصل کمائی جگہ، موسم اور محنت پر منحصر ہے۔"
+T_DISCLAIMER = "یہ حساب جگہ، موسم اور محنت سے بدل سکتا ہے۔"
 
 
 def build_scenes(m, calc, story, mode, rates_text):
-    nums = {
-        k: calc[k]
-        for k in NUM_TOKENS
-        if k in calc
-    }
-
-    texts = {
-        k: m[k]
-        for k in TXT_TOKENS
-        if k in m
-    }
-
+    """Build a compact narration while retaining the existing visual scenes."""
+    nums = {k: calc[k] for k in NUM_TOKENS if k in calc}
+    texts = {k: m[k] for k in TXT_TOKENS if k in m}
     R = random.choice
 
     def B(ur, cap, **kw):
@@ -1065,259 +1056,107 @@ def build_scenes(m, calc, story, mode, rates_text):
             "ur": fill(ur, nums, texts, "ur"),
             "caption": fill(cap, nums, texts, "roman"),
         }
-
         d.update(kw)
         return d
 
     scenes = []
-
     h = story["hook"]
-
     scenes.append({
         "type": "hook",
-        "beats": [
-            B(h[0]["ur"], h[0]["roman"]),
-            B(h[1]["ur"], h[1]["roman"]),
-        ],
+        "beats": [B(h[0]["ur"], h[0]["roman"]), B(h[1]["ur"], h[1]["roman"])],
     })
 
     scenes.append({
         "type": "revenue",
         "beats": [
-            B(R(T_REV1), "{units} {unit_roman} x Rs {sell}"),
-            B(R(T_REV2), "Din ki bikri = Rs {rev}"),
+            B("روزانہ {units} {unit_ur}، ہر ایک {sell} روپے کا۔", "{units} {unit_roman} x Rs {sell}"),
+            B("کل فروخت {rev} روپے۔", "Din ki bikri = Rs {rev}"),
         ],
     })
 
-    beats = [
-        B(R(T_COST_INTRO), "Lekin kharcha bhi hai!")
-    ]
-
+    # Show up to three key input costs; Python still calculates every cost line.
+    cost_beats = [B("اب خرچہ نکالتے ہیں۔", "Ab kharcha dekhte hain!")]
     rows = []
-
-    for i, ln in enumerate(calc["lines"]):
+    for i, ln in enumerate(calc["lines"][:3]):
         local = dict(nums, x=ln["per"])
-
-        ur = R(T_COST_LINE).replace(
-            "{name}",
-            ln["name_ur"],
-        )
-
-        beats.append({
+        ur = f"{ln['name_ur']}: {{x}} روپے۔"
+        cost_beats.append({
             "ur": fill(ur, local, texts, "ur"),
-            "caption": (
-                f"{ln['name_roman']}: Rs {fmt_num(ln['per'])}"
-            ),
+            "caption": f"{ln['name_roman']}: Rs {fmt_num(ln['per'])}",
         })
-
         rows.append({
-            "icon": ln["icon"],
-            "name": ln["name_roman"],
-            "value": ln["per"],
-            "beat": i + 1,
+            "icon": ln["icon"], "name": ln["name_roman"],
+            "value": ln["per"], "beat": i + 1,
         })
 
-    beats.append(
-        B(
-            R(T_COST_TOTAL),
-            "Total kharcha: Rs {unit_cost} / {unit_roman}",
-        )
-    )
-
+    cost_beats.append(B("ایک {unit_ur} کی لاگت {unit_cost} روپے۔", "Total cost: Rs {unit_cost}"))
     scenes.append({
-        "type": "rows",
-        "title": f"1 {m['unit_roman']} ka kharcha",
-        "beats": beats,
-        "rows": rows,
-        "total_beat": len(beats) - 1,
-        "total_label": f"1 {m['unit_roman']} ki lagat",
-        "total_value": calc["unit_cost"],
-        "neg": True,
+        "type": "rows", "title": f"1 {m['unit_roman']} ka kharcha",
+        "beats": cost_beats, "rows": rows,
+        "total_beat": len(cost_beats) - 1,
+        "total_label": "1 unit ki total lagat",
+        "total_value": calc["unit_cost"], "neg": True,
     })
 
     scenes.append({
         "type": "unit_profit",
         "beats": [
-            B(T_UNIT1, "Bikri Rs {sell} - Kharcha Rs {unit_cost}"),
-            B(T_UNIT2, "Bachat: Rs {unit_profit} / {unit_roman}"),
+            B("قیمت {sell}، لاگت {unit_cost} روپے۔", "Bikri Rs {sell} - Cost Rs {unit_cost}"),
+            B("فی {unit_ur} بچت {unit_profit} روپے۔", "Bachat: Rs {unit_profit} / {unit_roman}"),
         ],
     })
 
-    beats = [
-        B(
-            T_DAILY1,
-            "{units} x Rs {unit_profit} = Rs {gross}",
-            val_from=0,
-            val_to=calc["gross"],
-            label="kul bachat",
-        )
-    ]
-
+    daily_beats = [B(
+        "روزانہ مجموعی بچت {gross} روپے۔",
+        "Gross daily bachat: Rs {gross}",
+        val_from=0, val_to=calc["gross"], label="kul bachat",
+    )]
     cur = calc["gross"]
-
-    for f in calc["fixed_lines"]:
+    for f in calc["fixed_lines"][:2]:
         local = dict(nums, x=f["value"])
-        ur = R(T_FIXED).replace("{name}", f["name_ur"])
+        ur = f"{f['name_ur']}: {{x}} روپے روزانہ۔"
         nxt = cur - f["value"]
-
-        beats.append({
+        daily_beats.append({
             "ur": fill(ur, local, texts, "ur"),
-            "caption": (
-                f"{f['name_roman']}: -Rs {fmt_num(f['value'])}"
-            ),
-            "val_from": cur,
-            "val_to": nxt,
-            "label": "baqi bachat",
-            "row": {
-                "icon": f["icon"],
-                "name": f["name_roman"],
-                "value": f["value"],
-            },
+            "caption": f"{f['name_roman']}: -Rs {fmt_num(f['value'])}",
+            "val_from": cur, "val_to": nxt, "label": "baqi bachat",
+            "row": {"icon": f["icon"], "name": f["name_roman"], "value": f["value"]},
         })
-
         cur = nxt
 
-    beats.append(
-        B(
-            R(T_DAILY_FINAL),
-            "Din ki asal kamai: Rs {daily_profit}",
-            val_from=cur,
-            val_to=calc["daily_profit"],
-            label="din ki asal kamai",
-            final=True,
-        )
-    )
+    daily_beats.append(B(
+        "تمام خرچوں کے بعد {daily_profit} روپے۔",
+        "Asal daily bachat: Rs {daily_profit}",
+        val_from=cur, val_to=calc["daily_profit"],
+        label="din ki asal kamai", final=True,
+    ))
+    scenes.append({"type": "counter", "title": "Ek din ka hisaab", "beats": daily_beats})
 
     scenes.append({
-        "type": "counter",
-        "title": "Ek din ka hisaab",
-        "beats": beats,
+        "type": "month", "title": "Ek mahine ka hisaab",
+        "beats": [B("چھبیس دن میں تقریباً {month_profit} روپے۔", "26 din = Rs {month_profit}")],
     })
 
-    scenes.append({
-        "type": "month",
-        "title": "Ek mahine ka hisaab",
-        "beats": [
-            B(
-                T_MONTH,
-                "{days} din x Rs {daily_profit} = Rs {month_profit}",
-            )
-        ],
-    })
+    cav = story.get("caveats") or []
+    reality_beats = []
+    if cav:
+        c = cav[0]
+        reality_beats.append(B(c["ur"], c["roman"], icon=(c.get("icon") if c.get("icon") in ("clock", "weather", "people", "warning") else "warning")))
+    reality_beats.append(B(
+        T_DISCLAIMER,
+        "Asal kamai jagah aur mausam se badalti hai",
+        icon="warning",
+    ))
+    scenes.append({"type": "reality", "beats": reality_beats})
 
-    if mode == "startup_payback" and calc["setup_lines"]:
-        beats = [
-            B(T_SETUP_INTRO, "Shuru karne ka kharcha")
-        ]
-
-        rows = []
-
-        for i, s in enumerate(calc["setup_lines"]):
-            local = dict(nums, x=s["value"])
-
-            beats.append({
-                "ur": fill(
-                    T_SETUP_LINE.replace("{name}", s["name_ur"]),
-                    local,
-                    texts,
-                    "ur",
-                ),
-                "caption": (
-                    f"{s['name_roman']}: Rs {fmt_num(s['value'])}"
-                ),
-            })
-
-            rows.append({
-                "icon": s["icon"],
-                "name": s["name_roman"],
-                "value": s["value"],
-                "beat": i + 1,
-            })
-
-        beats.append(
-            B(
-                T_SETUP_TOTAL,
-                "Total shuruaati kharcha: Rs {setup_total}",
-            )
-        )
-
-        scenes.append({
-            "type": "rows",
-            "title": "Shuru karne ka kharcha",
-            "beats": beats,
-            "rows": rows,
-            "total_beat": len(beats) - 1,
-            "total_label": "ek bar ka kharcha",
-            "total_value": calc["setup_total"],
-            "neg": True,
-        })
-
-        scenes.append({
-            "type": "payback",
-            "title": "Lagat wapas kab?",
-            "beats": [
-                B(
-                    T_PAYBACK,
-                    "Lagat wapas: ~{payback} mahine",
-                )
-            ],
-        })
-
-    cav = story["caveats"]
-
-    scenes.append({
-        "type": "reality",
-        "beats": [
-            B(
-                cav[0]["ur"],
-                cav[0]["roman"],
-                icon=(
-                    cav[0].get("icon")
-                    if cav[0].get("icon") in (
-                        "clock", "weather", "people", "warning"
-                    )
-                    else "warning"
-                ),
-            ),
-            B(
-                cav[1]["ur"],
-                cav[1]["roman"],
-                icon=(
-                    cav[1].get("icon")
-                    if cav[1].get("icon") in (
-                        "clock", "weather", "people", "warning"
-                    )
-                    else "warning"
-                ),
-            ),
-            B(
-                T_DISCLAIMER,
-                "Ye sirf andaza hai, asal kamai alag ho sakti hai",
-                icon="warning",
-            ),
-        ],
-    })
-
-    tk = story["takeaway"]
-    q = story["question"]
-
+    tk, q = story["takeaway"], story["question"]
     scenes.append({
         "type": "outro",
         "beats": [
-            B(
-                tk["ur"],
-                tk["roman"],
-                kind="takeaway",
-                big=fill(tk["roman"], nums, texts, "roman"),
-            ),
-            B(
-                q["ur"],
-                q["roman"],
-                kind="question",
-            ),
+            B(tk["ur"], tk["roman"], kind="takeaway", big=fill(tk["roman"], nums, texts, "roman")),
+            B(q["ur"], q["roman"], kind="question"),
         ],
     })
-
     return scenes
 
 
@@ -1332,27 +1171,30 @@ async def _edge(text, path):
         text,
         VOICE,
         rate=RATE,
+        pitch=PITCH,
+        volume="+0%",
     ).save(path)
 
 
 def tts(text, mp3):
+    """Use one consistent Pakistani Urdu voice; never silently switch to gTTS."""
+    last_error = None
     for attempt in range(3):
         try:
             asyncio.run(_edge(text, mp3))
-
-            if os.path.getsize(mp3) > 1000:
+            if os.path.exists(mp3) and os.path.getsize(mp3) > 1000:
                 return
-
+            last_error = RuntimeError("Edge TTS ne khali audio banaya")
         except Exception as e:
-            log("[tts] edge-tts error:", repr(e))
+            last_error = e
+            log("[tts] Edge TTS attempt", attempt + 1, "failed:", repr(e))
+        time.sleep(2 * (attempt + 1))
 
-        time.sleep(3 * (attempt + 1))
-
-    log("[tts] fallback gTTS")
-
-    from gtts import gTTS
-
-    gTTS(text, lang="ur").save(mp3)
+    raise RuntimeError(
+        "Pakistani Urdu AsadNeural voice generate nahi hui. "
+        "gTTS fallback jaan-boojh kar band hai taake voice consistency rahe. "
+        + repr(last_error)
+    )
 
 
 def to_wav(src, dst):
@@ -1369,7 +1211,7 @@ def to_wav(src, dst):
             "-ac",
             "1",
             "-af",
-            "apad=pad_dur=0.35",
+            "highpass=f=75,lowpass=f=11500,acompressor=threshold=-18dB:ratio=2.2:attack=15:release=180,loudnorm=I=-16:TP=-1.5:LRA=11,apad=pad_dur=0.18",
             dst,
         ],
         check=True,
@@ -1679,12 +1521,12 @@ DEMO_STORY = {
 
     "hook": [
         {
-            "ur": "مان لیں ایک {unit_ur} {sell} روپے کا ہے۔",
-            "roman": "Maan lo 1 {unit_roman} Rs {sell} ka hai",
+            "ur": "ایک {unit_ur} {sell} روپے کا ہے۔",
+            "roman": "Aik {unit_roman} Rs {sell} ka hai",
         },
         {
-            "ur": "اور روز {units} {unit_ur} بکتے ہیں۔ تو دکان والا دن کا کتنا بچاتا ہے؟",
-            "roman": "Roz {units} {unit_roman}. Din ka kitna bachta hai?",
+            "ur": "روز {units} {unit_ur} بکیں، تو کتنا بچے گا؟",
+            "roman": "Roz {units} {unit_roman}; kitna bachega?",
         },
     ],
 
@@ -1702,13 +1544,13 @@ DEMO_STORY = {
     ],
 
     "takeaway": {
-        "ur": "چھوٹا کام بھی چلتا ہے، اگر حساب ٹھیک ہو۔",
-        "roman": "Chhota kaam, sahi hisaab",
+        "ur": "اصل بات درست حساب ہے۔",
+        "roman": "Asal baat sahi hisaab hai",
     },
 
     "question": {
-        "ur": "آپ کے خیال میں کون سا ٹھیلا سب سے زیادہ کماتا ہے؟",
-        "roman": "Kaun sa thela sabse zyada kamata hai?",
+        "ur": "آپ کس کاروبار کا حساب دیکھنا چاہیں گے؟",
+        "roman": "Agla hisaab kis business ka ho?",
     },
 }
 
@@ -1884,6 +1726,13 @@ def main():
 
     # Urdu voiceover in demo and production.
     audio = build_audio(scenes, demo)
+    duration = sum(float(sc.get("dur", 0)) for sc in scenes)
+    log(f"[audio] narration duration: {duration:.1f}s")
+    if duration > MAX_VIDEO_SECONDS:
+        raise RuntimeError(
+            f"Narration {duration:.1f}s hai; {MAX_VIDEO_SECONDS}s limit cross ho gayi. "
+            "Video render nahi ki gayi taake narration beech se cut na ho."
+        )
 
     ctx = {
         "model": m,
