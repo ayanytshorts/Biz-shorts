@@ -1125,7 +1125,6 @@ def sc_hook(g, sc, t, ctx):
                   col=[(255, 214, 170), (200, 230, 255), (255, 200, 220), (210, 255, 210)][i])
         n = int(c["units"] * ease(t1 / (bdur(sc, 1) * 0.8)))
         pill(g, 540, 300, f"{fmt_num(n)} {m['unit_roman']} / din", 62, (255, 255, 255), INK)
-        pill(g, 540, 395, "farzi andaza", 34, (80, 100, 150), WHITE, 24, 8)
 
 
 def sc_revenue(g, sc, t, ctx):
