@@ -34,7 +34,7 @@ OUT = ROOT / "out"
 HIST = ROOT / "history.json"
 
 VOICE = os.environ.get("TTS_VOICE", "ur-PK-AsadNeural")
-RATE = os.environ.get("TTS_RATE", "+4%")
+RATE = os.environ.get("TTS_RATE", "+6%")
 PITCH = os.environ.get("TTS_PITCH", "-1Hz")
 MAX_VIDEO_SECONDS = 60
 GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-3.5-flash-lite")
@@ -867,7 +867,7 @@ Sirf JSON do:
 Rules:
 - ur sirf Urdu script.
 - roman sirf Latin letters.
-- Har Urdu jumla 4-10 alfaz; narration 60 seconds se kam rakho.
+- Har Urdu jumla 4-7 alfaz; narration 50-55 seconds ke andar rakho. Har beat mukhtasar ho.
 - Koi wada ya guaranteed profit nahi.
 - Koi mashwara nahi.
 """
@@ -940,7 +940,7 @@ def validate_story(s, mode):
         if bad:
             errs.append(f"beat {i+1}: invalid tokens {sorted(bad)}")
 
-        if len(ur) > 105 or len(ro) > 65:
+        if len(ur) > 78 or len(ro) > 48:
             errs.append(f"beat {i+1}: too long")
 
     blob = json.dumps(s, ensure_ascii=False).lower()
@@ -1077,7 +1077,7 @@ def build_scenes(m, calc, story, mode, rates_text):
     # Show up to three key input costs; Python still calculates every cost line.
     cost_beats = [B("اب خرچہ نکالتے ہیں۔", "Ab kharcha dekhte hain!")]
     rows = []
-    for i, ln in enumerate(calc["lines"][:3]):
+    for i, ln in enumerate(calc["lines"][:2]):
         local = dict(nums, x=ln["per"])
         ur = f"{ln['name_ur']}: {{x}} روپے۔"
         cost_beats.append({
@@ -1102,7 +1102,7 @@ def build_scenes(m, calc, story, mode, rates_text):
         "type": "unit_profit",
         "beats": [
             B("قیمت {sell}، لاگت {unit_cost} روپے۔", "Bikri Rs {sell} - Cost Rs {unit_cost}"),
-            B("فی {unit_ur} بچت {unit_profit} روپے۔", "Bachat: Rs {unit_profit} / {unit_roman}"),
+            B("ہر {unit_ur} پر بچت {unit_profit} روپے۔", "Per {unit_roman} bachat = Rs {unit_profit}"),
         ],
     })
 
@@ -1112,7 +1112,7 @@ def build_scenes(m, calc, story, mode, rates_text):
         val_from=0, val_to=calc["gross"], label="kul bachat",
     )]
     cur = calc["gross"]
-    for f in calc["fixed_lines"][:2]:
+    for f in calc["fixed_lines"][:1]:
         local = dict(nums, x=f["value"])
         ur = f"{f['name_ur']}: {{x}} روپے روزانہ۔"
         nxt = cur - f["value"]
@@ -1142,18 +1142,18 @@ def build_scenes(m, calc, story, mode, rates_text):
     if cav:
         c = cav[0]
         reality_beats.append(B(c["ur"], c["roman"], icon=(c.get("icon") if c.get("icon") in ("clock", "weather", "people", "warning") else "warning")))
-    reality_beats.append(B(
-        T_DISCLAIMER,
-        "Asal kamai jagah aur mausam se badalti hai",
-        icon="warning",
-    ))
-    scenes.append({"type": "reality", "beats": reality_beats})
+    if not reality_beats:
+        reality_beats.append(B(
+            T_DISCLAIMER,
+            "Asal kamai jagah aur mausam se badalti hai",
+            icon="warning",
+        ))
+    scenes.append({"type": "reality", "beats": reality_beats[:1]})
 
     tk, q = story["takeaway"], story["question"]
     scenes.append({
         "type": "outro",
         "beats": [
-            B(tk["ur"], tk["roman"], kind="takeaway", big=fill(tk["roman"], nums, texts, "roman")),
             B(q["ur"], q["roman"], kind="question"),
         ],
     })
