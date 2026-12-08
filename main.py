@@ -34,8 +34,8 @@ OUT = ROOT / "out"
 HIST = ROOT / "history.json"
 
 VOICE = os.environ.get("TTS_VOICE", "ur-PK-AsadNeural")
-RATE = os.environ.get("TTS_RATE", "+6%")
-PITCH = os.environ.get("TTS_PITCH", "-1Hz")
+RATE = os.environ.get("TTS_RATE", "-2%")
+PITCH = os.environ.get("TTS_PITCH", "+0Hz")
 MAX_VIDEO_SECONDS = 60
 GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-3.5-flash-lite")
 
@@ -815,10 +815,15 @@ TXT_TOKENS = [
     "unit_ur", "unit_roman", "business_ur", "business_roman",
 ]
 
-STORY_SYSTEM = """Tum Pakistani Shorts ke script writer ho.
-Zabaan saaf rozmarrah Urdu (URDU SCRIPT) narration ho.
-Screen par Roman Urdu ho.
-Numbers digits mein mat likho; sirf {token} istemal karo."""
+STORY_SYSTEM = """Tum Pakistan ke liye professional Pakistani Urdu documentary narrator ho.
+Sirf fitri, saaf, aam Pakistani Urdu mein bolo — aisi Urdu jo Pakistan mein roz boli aur foran samjhi jati hai.
+Urdu ko English ya Hindi se lafzi tarjuma karke mat likho. Jumlon ki tartib aur lehja fitri Pakistani Urdu wala ho.
+Mushkil Farsi/Arabi aur kitabi alfaaz, ghair-zaroori English, Hindi ke ghair-maamooli alfaaz aur banawati dramatic jumle mat use karo.
+Narration likhi hui Urdu nahi, bolne wali Urdu lage: mukammal, rawan jumle aur fitri waqfay.
+Voiceover Urdu script mein hoga. Screen captions Roman Urdu mein honge.
+Roman caption usi Urdu sentence ka seedha Roman Urdu roop ho — English translation ya paraphrase nahi.
+Numbers aur amounts voiceover mein Urdu alfaaz mein bolo; caption mein wohi amount Roman Urdu/digits mein dikhao.
+Har number aur business detail diye gaye data ke mutabiq hi rehni chahiye."""
 
 
 def story_prompt(m, calc, mode, hook_style, feedback=""):
@@ -865,9 +870,13 @@ Sirf JSON do:
 }}
 
 Rules:
-- ur sirf Urdu script.
-- roman sirf Latin letters.
-- Har Urdu jumla 4-7 alfaz; narration 50-55 seconds ke andar rakho. Har beat mukhtasar ho.
+- ur sirf fitri Pakistani Urdu script mein ho; English ya Hindi jumlon ka tarjuma na lage.
+- roman sirf Latin letters mein ho aur wohi Urdu sentence Roman Urdu mein likhe; English translation ya paraphrase nahi.
+- Har Urdu jumla chhota, mukammal, bolne mein asaan aur aam-fahm ho; 4 se 7 alfaaz behtar hain.
+- Puri narration 45 se 52 seconds ke liye likho; filler, repeat aur lambi tamheed nahi.
+- Mushkil talaffuz wale lafz ke bajaye asaan, rozmarrah Pakistani Urdu ka lafz chuno.
+- Voiceover Urdu script mein aur visible caption Roman Urdu mein lazmi hai.
+- Caption mein jitne numbers/amounts hon, wohi voiceover mein bole jayen; koi number badalna ya chhorna nahi.
 - Koi wada ya guaranteed profit nahi.
 - Koi mashwara nahi.
 """
@@ -1069,13 +1078,13 @@ def build_scenes(m, calc, story, mode, rates_text):
     scenes.append({
         "type": "revenue",
         "beats": [
-            B("روزانہ {units} {unit_ur}، ہر ایک {sell} روپے کا۔", "{units} {unit_roman} x Rs {sell}"),
-            B("کل فروخت {rev} روپے۔", "Din ki bikri = Rs {rev}"),
+            B("روزانہ {units} {unit_ur}، ہر ایک {sell} روپے کا۔", "Rozana {units} {unit_roman}, har aik Rs {sell} ka."),
+            B("کل فروخت {rev} روپے۔", "Kul farokht Rs {rev}."),
         ],
     })
 
     # Show up to three key input costs; Python still calculates every cost line.
-    cost_beats = [B("اب خرچہ نکالتے ہیں۔", "Ab kharcha dekhte hain!")]
+    cost_beats = [B("اب خرچہ نکالتے ہیں۔", "Ab kharcha nikalte hain.")]
     rows = []
     for i, ln in enumerate(calc["lines"][:2]):
         local = dict(nums, x=ln["per"])
@@ -1089,7 +1098,7 @@ def build_scenes(m, calc, story, mode, rates_text):
             "value": ln["per"], "beat": i + 1,
         })
 
-    cost_beats.append(B("ایک {unit_ur} کی لاگت {unit_cost} روپے۔", "Total cost: Rs {unit_cost}"))
+    cost_beats.append(B("ایک {unit_ur} کی لاگت {unit_cost} روپے۔", "Aik {unit_roman} ki lagat Rs {unit_cost}."))
     scenes.append({
         "type": "rows", "title": f"1 {m['unit_roman']} ka kharcha",
         "beats": cost_beats, "rows": rows,
@@ -1101,14 +1110,14 @@ def build_scenes(m, calc, story, mode, rates_text):
     scenes.append({
         "type": "unit_profit",
         "beats": [
-            B("قیمت {sell}، لاگت {unit_cost} روپے۔", "Bikri Rs {sell} - Cost Rs {unit_cost}"),
-            B("ہر {unit_ur} پر بچت {unit_profit} روپے۔", "Per {unit_roman} bachat = Rs {unit_profit}"),
+            B("قیمت {sell}، لاگت {unit_cost} روپے۔", "Qeemat Rs {sell}, lagat Rs {unit_cost}."),
+            B("ہر {unit_ur} پر بچت {unit_profit} روپے۔", "Har {unit_roman} par bachat Rs {unit_profit}."),
         ],
     })
 
     daily_beats = [B(
         "روزانہ مجموعی بچت {gross} روپے۔",
-        "Gross daily bachat: Rs {gross}",
+        "Rozana majmooi bachat Rs {gross}.",
         val_from=0, val_to=calc["gross"], label="kul bachat",
     )]
     cur = calc["gross"]
@@ -1118,7 +1127,7 @@ def build_scenes(m, calc, story, mode, rates_text):
         nxt = cur - f["value"]
         daily_beats.append({
             "ur": fill(ur, local, texts, "ur"),
-            "caption": f"{f['name_roman']}: -Rs {fmt_num(f['value'])}",
+            "caption": f"{f['name_roman']}: Rs {fmt_num(f['value'])} rozana",
             "val_from": cur, "val_to": nxt, "label": "baqi bachat",
             "row": {"icon": f["icon"], "name": f["name_roman"], "value": f["value"]},
         })
@@ -1126,7 +1135,7 @@ def build_scenes(m, calc, story, mode, rates_text):
 
     daily_beats.append(B(
         "تمام خرچوں کے بعد {daily_profit} روپے۔",
-        "Asal daily bachat: Rs {daily_profit}",
+        "Tamam kharchon ke baad Rs {daily_profit}.",
         val_from=cur, val_to=calc["daily_profit"],
         label="din ki asal kamai", final=True,
     ))
@@ -1134,7 +1143,7 @@ def build_scenes(m, calc, story, mode, rates_text):
 
     scenes.append({
         "type": "month", "title": "Ek mahine ka hisaab",
-        "beats": [B("چھبیس دن میں تقریباً {month_profit} روپے۔", "26 din = Rs {month_profit}")],
+        "beats": [B("چھبیس دن میں تقریباً {month_profit} روپے۔", "Chhabbis din mein taqreeban Rs {month_profit}.")],
     })
 
     cav = story.get("caveats") or []
@@ -1145,7 +1154,7 @@ def build_scenes(m, calc, story, mode, rates_text):
     if not reality_beats:
         reality_beats.append(B(
             T_DISCLAIMER,
-            "Asal kamai jagah aur mausam se badalti hai",
+            "Yeh hisaab jagah, mausam aur mehnat se badal sakta hai.",
             icon="warning",
         ))
     scenes.append({"type": "reality", "beats": reality_beats[:1]})
@@ -1723,6 +1732,16 @@ def main():
             raise RuntimeError(
                 "mamnoo lafz mila: " + w
             )
+
+    # Captions must stay Roman Urdu; voiceover remains in Urdu script.
+    for scene_index, scene in enumerate(scenes, 1):
+        for beat_index, beat in enumerate(scene.get("beats", []), 1):
+            spoken = str(beat.get("ur", "")).strip()
+            caption = str(beat.get("caption", "")).strip()
+            if not spoken or not caption:
+                raise RuntimeError(f"Missing voiceover/caption at scene {scene_index}, beat {beat_index}")
+            if re.search(r"[\u0600-\u06FF]", caption) or not re.search(r"[A-Za-z]", caption):
+                raise RuntimeError(f"Caption must be Roman Urdu at scene {scene_index}, beat {beat_index}")
 
     # Urdu voiceover in demo and production.
     audio = build_audio(scenes, demo)
